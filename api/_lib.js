@@ -11,14 +11,7 @@ const MIN_ORDER = 50; // minimal buyurtma — saytdagi MIN_ORDER bilan bir xil
 // 10x15 narxlari (1 dona) — saytdagi bilan bir xil bo'lishi shart
 function unitPrice(qty) {
   if (qty <= 0) return 0;
-  if (qty <= 20) return 5000;
-  if (qty <= 40) return 4000;
-  if (qty < 50) return 3000;
-  if (qty < 100) return 2000;
-  if (qty <= 200) return 1800;
-  if (qty <= 300) return 1700;
-  if (qty <= 500) return 1600;
-  return 1500;
+  return 1500; // aksiya: hammasi bir xil narx
 }
 
 const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
