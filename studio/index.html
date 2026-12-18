@@ -116,6 +116,14 @@ textarea.txt{resize:vertical;min-height:60px}
 .sheet{position:relative;aspect-ratio:3/2;width:100%;background-color:#fff;background-size:cover;background-position:center;border-radius:4px;box-shadow:var(--shadow)}
 .sheet>.frame{top:5.3%;width:42.4%;height:78.8%;cursor:pointer}
 .sheet>.frame.l{left:3.8%}.sheet>.frame.r{left:53.8%}
+.half.pa{aspect-ratio:60/70;background:#fff;container-type:inline-size}
+.half.pa>.frame{left:5%;top:4.2857%;width:90%;height:80%}
+.pcap{position:absolute;left:3%;right:3%;top:84.29%;height:15.71%;display:flex;align-items:center;justify-content:center;font-family:"Caveat",cursive;font-weight:500;color:#3b3a3c;white-space:nowrap;overflow:hidden;pointer-events:none;line-height:1}
+.half.pa>.pcap{font-size:8.6cqw}
+.sheets.pa4{grid-template-columns:repeat(auto-fill,minmax(calc(var(--card-w)*2.2),1fr))}
+.sheet.pa4{aspect-ratio:210/297;background:#fff;container-type:inline-size}
+.sheet.pa4>.pcap{font-size:2.47cqw;top:auto;height:auto}
+.sheet.pa4>.cl{position:absolute;background:#c8c8c8;pointer-events:none}
 .cutline{position:absolute;left:49.97%;width:1px;top:1.5%;bottom:0;background:repeating-linear-gradient(to bottom,#c9c9c9 0 1.75%,transparent 1.75% 3.575%)}
 .sheetlbl{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .empty-state{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px}
@@ -258,12 +266,22 @@ details.adj[open] summary{margin-bottom:10px}
 <section id="m-polaroid" class="layout">
   <aside class="panel">
     <div class="field">
+      <span class="lbl">Varaq</span>
+      <div class="tabs" id="polFmt" role="group" aria-label="Varaq o'lchami"><button data-pfmt="p10" aria-pressed="true">10×15 · 2 ta</button><button data-pfmt="a4" aria-pressed="false">A4 · 12 ta</button></div>
+      <p class="hint" id="polFmtHint"></p>
+    </div>
+    <div class="field" id="polTxtField" hidden>
+      <span class="lbl">Pastdagi yozuv (ixtiyoriy)</span>
+      <input class="txt" id="polTxt" placeholder="Masalan: Dilnoza · 2026" autocomplete="off" maxlength="40">
+      <p class="hint">Hamma polaroidning pastki oq joyiga chiqadi. Bo'sh qoldirsangiz, chiqmaydi.</p>
+    </div>
+    <div class="field" id="polBgField">
       <span class="lbl">Fon</span>
       <div class="bgs" id="bgs"></div>
       <input type="file" id="bgfile" accept="image/*" hidden>
       <p class="hint">Figma'dan fonni 3000×2000 PNG yoki JPG qilib eksport qilib yuklang. Yuklangan fonlar shu brauzerda saqlanadi.</p>
     </div>
-    <label class="switch"><input type="checkbox" id="cutline" checked> O'rtada kesish chizig'i</label>
+    <label class="switch"><input type="checkbox" id="cutline" checked> <span id="cutTxt">O'rtada kesish chizig'i</span></label>
     <details class="adj"><summary>Rang va yorug'lik — hamma rasmlar</summary><div id="adjPol" class="fields"></div></details>
     <div class="field">
       <span class="lbl">Avtomatik joylash</span>
@@ -901,6 +919,12 @@ const SIZES = {
   p10: { w: 2032, h: 3048, wmm: 101.6, hmm: 152.4, marg: 0, gap: 0, dpi: 508, label: "10×15", max: 6, file: "10x15", frame: true }
 };
 let BW = 2480, BH = 3508, MARG = 0, GAP = 0;
+// Polaroid A4: 3×4 = 12 ta, har biri 60×70 mm; rasm joyi 54×56 mm (yon va tepada 3 mm, pastda 11 mm oq joy); 300 DPI
+const PMM = 2480 / 210, AFW = Math.round(54 * PMM), AFH = Math.round(56 * PMM);
+const pa4 = () => S.pol.fmt === "a4";
+const polFrame = () => pa4() ? [AFW, AFH] : [FW, FH];
+const polPer = () => pa4() ? 12 : 2;
+function polCell(i) { const c = i % 3, r = Math.floor(i / 3), x = (15 + c * 60) * PMM, y = (8.5 + r * 70) * PMM; return { x, y, fx: Math.round(x + 3 * PMM), fy: Math.round(y + 3 * PMM) }; }
 const SZ = () => SIZES[S.alb.size] || SIZES.a4;
 function applySize() { const z = SZ(), mm = z.w / z.wmm, g = S.alb.gap[S.alb.size]; BW = z.w; BH = z.h; GAP = Math.round((g == null ? z.gap : g) * mm); MARG = z.frame ? GAP : Math.round(z.marg * mm); }
 // [ustun, qator] yoki tepada katta rasm + pastda setka: { hero: ulush, c, r }
@@ -912,7 +936,7 @@ const HEARTS = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQDAwQDA
 const $ = id => document.getElementById(id);
 const S = {
   mode: "polaroid",
-  pol: { photos: [], view: "photos", flagOnly: false, bg: { kind: "img", id: "hearts", src: HEARTS }, customBgs: [], cutline: true, adj: {} },
+  pol: { fmt: "p10", text: "", photos: [], view: "photos", flagOnly: false, bg: { kind: "img", id: "hearts", src: HEARTS }, customBgs: [], cutline: true, adj: {} },
   alb: { photos: [], layout: "6", over: {}, seed: {}, cover: true, orient: "p", size: "a4", gap: { a4: 2, p10: 0 }, adj: {} },
   cov: { tpl: "metrika", themeF: "all", f: { ism: "", fam: "", ismlar: "", sarlavha: "", soz: "", sana: "", soat: "", vazn: "", boy: "", joy: "", matn: "", oyat: "" }, st: {}, color: "#c46a8c", tint: false, slots: [], decor: null },
   scale: 1, cancel: false
@@ -1064,7 +1088,7 @@ async function importTo(mode, list) {
   showErrors(mode, errors);
   if (!out.length) return;
   if (mode === "polaroid") {
-    out.forEach(p => ensureFrame(p, FW, FH));
+    out.forEach(p => ensureFrame(p, ...polFrame()));
     S.pol.photos.push(...out);
     S.pol.photos.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
   } else if (mode === "albom") {
@@ -1088,10 +1112,25 @@ function cardHTML(p) {
   const badge = flag ? (p.mode === "fit" ? `<span class="badge w">Sig'dirildi</span>` : `<span class="badge w">Kesiladi ${Math.round(p.loss * 100)}%</span>`)
     : p.edited ? `<span class="badge e">Tahrirlangan</span>` : p.reviewed ? `<span class="badge ok">Ko'rildi</span>` : "";
   return `<div class="card${flag ? " flag" : ""}" data-id="${p.id}">
-    <div class="half" data-open="pol:${p.id}" style="${bgCss("l")}"><div class="frame">${frameHTML(p)}</div></div>
+    ${pa4() ? `<div class="half pa" data-open="pol:${p.id}"><div class="frame">${frameHTML(p)}</div>${capHTML()}</div>` : `<div class="half" data-open="pol:${p.id}" style="${bgCss("l")}"><div class="frame">${frameHTML(p)}</div></div>`}
     <div class="meta"><span class="name" title="${esc(p.name)}">${esc(p.name)}</span>${badge}</div>
     <div class="row"><div class="step" aria-label="Nusxa soni"><button data-dec="${p.id}" aria-label="Kamaytirish">−</button><span>${p.copies}</span><button data-inc="${p.id}" aria-label="Ko'paytirish">+</button></div>
     <button class="icon" data-del="pol:${p.id}" title="O'chirish" aria-label="O'chirish">✕</button></div></div>`;
+}
+const capHTML = (st = "") => S.pol.text.trim() ? `<div class="pcap"${st ? ` style="${st}"` : ""}>${esc(S.pol.text.trim())}</div>` : "";
+const pc = (v, t) => (v / t * 100).toFixed(3) + "%";
+function polA4Sheet(items) {
+  const P = S.pol, out = [];
+  items.forEach((p, i) => {
+    const c = i % 3, r = Math.floor(i / 3), x = 15 + c * 60, y = 8.5 + r * 70;
+    out.push(`<div class="frame" data-open="pol:${p.id}" style="left:${pc(x + 3, 210)};top:${pc(y + 3, 297)};width:${pc(54, 210)};height:${pc(56, 297)}">${frameHTML(p)}</div>`);
+    out.push(capHTML(`left:${pc(x + 2, 210)};width:${pc(56, 210)};right:auto;top:${pc(y + 59, 297)};height:${pc(11, 297)}`));
+  });
+  if (P.cutline) {
+    for (let c = 0; c <= 3; c++) out.push(`<div class="cl" style="left:${pc(15 + c * 60, 210)};top:${pc(8.5, 297)};width:1px;height:${pc(280, 297)}"></div>`);
+    for (let r = 0; r <= 4; r++) out.push(`<div class="cl" style="top:${pc(8.5 + r * 70, 297)};left:${pc(15, 210)};height:1px;width:${pc(180, 210)}"></div>`);
+  }
+  return out.join("");
 }
 function renderPol() {
   const P = S.pol, has = P.photos.length > 0, flagged = P.photos.filter(needsCheck);
@@ -1105,7 +1144,20 @@ function renderPol() {
   $("grid").hidden = !has || P.view !== "photos";
   $("sheets").hidden = !has || P.view !== "sheets";
   if (has && P.view === "photos") $("grid").innerHTML = (P.flagOnly ? flagged : P.photos).map(cardHTML).join("");
-  if (has && P.view === "sheets") {
+  const a4 = pa4();
+  document.querySelectorAll("[data-pfmt]").forEach(b => b.setAttribute("aria-pressed", b.dataset.pfmt === P.fmt));
+  $("polFmtHint").textContent = a4 ? "A4 ga 3×4 = 12 ta polaroid, har biri 6×7 sm (rasm joyi 5.4×5.6 sm)." : "10×15 varaqqa 2 ta polaroid.";
+  $("polBgField").hidden = a4; $("polTxtField").hidden = !a4;
+  $("cutTxt").textContent = a4 ? "Kesish chiziqlari" : "O'rtada kesish chizig'i";
+  $("sheets").classList.toggle("pa4", a4);
+  if (has && P.view === "sheets" && a4) {
+    const s = polSlots(), out = [];
+    for (let k = 0; k < s.length; k += 12) {
+      const it = s.slice(k, k + 12);
+      out.push(`<div class="sheetwrap"><div class="sheet pa4">${polA4Sheet(it)}</div><span class="sheetlbl">Varaq ${k / 12 + 1}${it.length < 12 ? ` · ${12 - it.length} joy bo'sh` : ""}</span></div>`);
+    }
+    $("sheets").innerHTML = out.join("");
+  } else if (has && P.view === "sheets") {
     const s = polSlots(), out = [];
     for (let k = 0; k < s.length; k += 2) {
       const a = s[k], b = s[k + 1];
@@ -1677,10 +1729,10 @@ function covChanged(panel) {
 // ================= Umumiy chizish =================
 function renderBar() {
   const m = S.mode; let sum = "", can = false;
-  $("savePdf").hidden = m === "polaroid";
+  $("savePdf").hidden = m === "polaroid" && !pa4();
   if (m === "polaroid") {
-    const n = polSlots().length, sh = Math.ceil(n / 2); can = n > 0;
-    sum = `<span>Rasm: <b>${S.pol.photos.length}</b></span><span>Nusxa bilan: <b>${n}</b></span><span>Varaq: <b>${sh}</b></span>${n % 2 ? `<span class="hint">Oxirgi varaqda 1 joy bo'sh</span>` : ""}`;
+    const per = polPer(), n = polSlots().length, sh = Math.ceil(n / per), rem = n % per; can = n > 0;
+    sum = `<span>Rasm: <b>${S.pol.photos.length}</b></span><span>Nusxa bilan: <b>${n}</b></span><span>${pa4() ? "A4 varaq" : "Varaq"}: <b>${sh}</b></span>${rem ? `<span class="hint">Oxirgi varaqda ${per - rem} joy bo'sh</span>` : ""}`;
     $("saveMain").textContent = "Saqlash (ZIP)";
   } else if (m === "albom") {
     const pg = S.alb.photos.length ? albPages().length : 0; can = pg > 0;
@@ -1697,7 +1749,7 @@ function renderBar() {
   $("saveDir").hidden = !dirOk || m === "muqova";
   document.querySelectorAll("[data-scale]").forEach(b => { const v = +b.dataset.scale; b.disabled = v > maxScale(); b.setAttribute("aria-pressed", v === K); });
   const pw = m === "albom" ? PW() : A4W, phh = m === "albom" ? PH() : A4H;
-  $("spec").textContent = m === "polaroid" ? `${SW * K}×${SH * K} px · 15×10 sm · ${508 * K} DPI` : m === "albom" ? `${S.alb.size === "p10" ? "4R 10×15 (102×152 mm)" : "A4"} · ${pw * K}×${phh * K} px · ${SZ().dpi * K} DPI` : `A4 · ${pw * K}×${phh * K} px · ${300 * K} DPI`;
+  $("spec").textContent = m === "polaroid" && pa4() ? `A4 · ${A4W * K}×${A4H * K} px · ${300 * K} DPI` : m === "polaroid" ? `${SW * K}×${SH * K} px · 15×10 sm · ${508 * K} DPI` : m === "albom" ? `${S.alb.size === "p10" ? "4R 10×15 (102×152 mm)" : "A4"} · ${pw * K}×${phh * K} px · ${SZ().dpi * K} DPI` : `A4 · ${pw * K}×${phh * K} px · ${300 * K} DPI`;
 }
 function renderAll() {
   document.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === S.mode));
@@ -1848,7 +1900,8 @@ function stepEditor(d) {
 }
 function drawEditor() {
   const p = ED.p, list = ED.list(), i = list.indexOf(p), half = $("edHalf"), fr = $("edFrame");
-  if (ED.kind === "polaroid") { half.className = "half"; half.setAttribute("style", bgCss("l") + ";--ar:.75"); fr.className = "frame"; }
+  if (ED.kind === "polaroid" && pa4()) { half.className = "half pa"; half.setAttribute("style", "--ar:" + (60 / 70)); fr.className = "frame"; }
+  else if (ED.kind === "polaroid") { half.className = "half"; half.setAttribute("style", bgCss("l") + ";--ar:.75"); fr.className = "frame"; }
   else { half.className = "half solo"; half.setAttribute("style", `aspect-ratio:${p.fw}/${p.fh};--ar:${p.fw / p.fh}`); fr.className = "frame" + (ED.circle ? " circle" : ""); }
   fr.innerHTML = frameHTML(p, false);
   $("edName").textContent = p.name;
@@ -1943,6 +1996,29 @@ async function renderPolSheet(cv, ctx, pair, bgImg, k) {
   if (S.pol.cutline) { ctx.fillStyle = "#dbdbdb"; for (let y = 30; y < SH; y += 71.5) ctx.fillRect(1499, Math.round(y), 2, 35); }
   return toJpeg(cv, 508 * k);
 }
+// Polaroid A4 varaq (12 ta)
+async function renderPolA4(cv, ctx, items, k) {
+  sizeCanvas(cv, A4W * k, A4H * k);
+  ctx.setTransform(k, 0, 0, k, 0, 0); ctx.filter = "none";
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, A4W, A4H);
+  const txt = S.pol.text.trim();
+  for (let i = 0; i < items.length; i++) {
+    const p = items[i], c = polCell(i);
+    await withFull(p, bmp => drawPhoto(ctx, p, bmp, c.fx, c.fy));
+    if (txt) {
+      let sz = 5.2 * PMM; setFont(ctx, sz, "Caveat", 500);
+      const mw = ctx.measureText(txt).width, max = 54 * PMM; if (mw > max) { sz *= max / mw; setFont(ctx, sz, "Caveat", 500); }
+      ctx.fillStyle = DARK; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(txt, c.x + 30 * PMM, c.y + 64.5 * PMM);
+    }
+  }
+  if (S.pol.cutline) {
+    ctx.fillStyle = "#c8c8c8"; const lw = 2;
+    for (let c = 0; c <= 3; c++) ctx.fillRect(Math.round((15 + c * 60) * PMM) - 1, Math.round(8.5 * PMM), lw, Math.round(280 * PMM));
+    for (let r = 0; r <= 4; r++) ctx.fillRect(Math.round(15 * PMM), Math.round((8.5 + r * 70) * PMM) - 1, Math.round(180 * PMM), lw);
+  }
+  return toJpeg(cv, 300 * k);
+}
 // Albom sahifasi (cover === true bo'lsa muqova)
 function sizeCanvas(cv, w, h) { if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } }
 async function renderAlbPage(cv, ctx, pg, k = 1) {
@@ -1986,6 +2062,11 @@ function errMsg(e) {
 // jobs: [{name, render(cv,ctx)}]
 function jobsFor(mode) {
   const name = orderName(), K = curScale(), sfx = K > 1 ? `@${K}x` : "";
+  if (mode === "polaroid" && pa4()) {
+    const s = polSlots(), jobs = [];
+    for (let k = 0; k < s.length; k += 12) { const it = s.slice(k, k + 12), n = k / 12 + 1; jobs.push({ name: `${name}_polaroid_A4_${pad(n)}${sfx}.jpg`, render: (cv, ctx) => renderPolA4(cv, ctx, it, K) }); }
+    return { w: A4W * K, h: A4H * K, jobs, zip: `${name}_polaroid_A4${sfx}`, fmt: "a4", prep: async () => { await fontsReady(); return {}; } };
+  }
   if (mode === "polaroid") {
     const s = polSlots(), jobs = [];
     for (let k = 0; k < s.length; k += 2) { const pair = [s[k], s[k + 1]], n = k / 2 + 1; jobs.push({ name: `${name}_varaq_${pad(n)}${sfx}.jpg`, render: async (cv, ctx, ex) => renderPolSheet(cv, ctx, pair, ex.bg, K) }); }
@@ -2198,6 +2279,14 @@ $("tabPhotos").onclick = () => { S.pol.view = "photos"; renderPol(); };
 $("tabSheets").onclick = () => { S.pol.view = "sheets"; renderPol(); };
 $("flagBtn").onclick = () => { S.pol.flagOnly = !S.pol.flagOnly; S.pol.view = "photos"; renderPol(); };
 $("aFlagBtn").onclick = () => openFor("albflag:0");
+document.querySelectorAll("[data-pfmt]").forEach(b => b.onclick = () => {
+  if (S.pol.fmt === b.dataset.pfmt) return;
+  S.pol.fmt = b.dataset.pfmt; ls.set("pfmt", S.pol.fmt);
+  S.pol.photos.forEach(p => ensureFrame(p, ...polFrame()));
+  renderAll();
+});
+let polTxtT = 0;
+$("polTxt").oninput = e => { S.pol.text = e.target.value; ls.set("ptxt", S.pol.text); clearTimeout(polTxtT); polTxtT = setTimeout(renderPol, 250); };
 $("cutline").onchange = e => { S.pol.cutline = e.target.checked; ls.set("cut", S.pol.cutline); renderPol(); };
 $("order").oninput = e => ls.set("order", e.target.value);
 $("saveMain").onclick = () => S.mode === "muqova" ? exportSingleJpeg() : exportZip(S.mode);
@@ -2210,6 +2299,7 @@ window.addEventListener("hashchange", () => { const m = location.hash.slice(1); 
 // ================= Boshlash =================
 $("order").value = ls.get("order", "");
 const cw = ls.get("card", null); if (cw) { document.querySelectorAll(".cardSize").forEach(x => x.value = cw); document.documentElement.style.setProperty("--card-w", cw + "px"); }
+S.pol.fmt = ls.get("pfmt", "p10") === "a4" ? "a4" : "p10"; S.pol.text = ls.get("ptxt", ""); $("polTxt").value = S.pol.text;
 S.pol.cutline = ls.get("cut", true); $("cutline").checked = S.pol.cutline;
 S.alb.layout = String(ls.get("lay", "6")); { const L0 = parseLay(S.alb.layout); if (L0.t === "g" ? !LAYOUTS[L0.n] : !MOS_N.includes(L0.n)) S.alb.layout = "6"; }
 S.alb.cover = ls.get("albCover", true);
