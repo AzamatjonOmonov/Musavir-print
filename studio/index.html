@@ -123,6 +123,8 @@ textarea.txt{resize:vertical;min-height:60px}
 .sheets.pa4{grid-template-columns:repeat(auto-fill,minmax(calc(var(--card-w)*2.2),1fr))}
 .sheet.pa4{aspect-ratio:210/297;background:#fff;container-type:inline-size}
 .sheet.pa4>.pcap{font-size:2.47cqw;top:auto;height:auto}
+.sheet.pa4>.pbg{position:absolute;background-repeat:no-repeat}
+.capin{font-size:12px;padding:5px 8px}
 .sheet.pa4>.cl{position:absolute;background:#c8c8c8;pointer-events:none}
 .cutline{position:absolute;left:49.97%;width:1px;top:1.5%;bottom:0;background:repeating-linear-gradient(to bottom,#c9c9c9 0 1.75%,transparent 1.75% 3.575%)}
 .sheetlbl{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
@@ -272,14 +274,16 @@ details.adj[open] summary{margin-bottom:10px}
     </div>
     <div class="field" id="polTxtField" hidden>
       <span class="lbl">Pastdagi yozuv (ixtiyoriy)</span>
-      <input class="txt" id="polTxt" placeholder="Masalan: Dilnoza · 2026" autocomplete="off" maxlength="40">
-      <p class="hint">Hamma polaroidning pastki oq joyiga chiqadi. Bo'sh qoldirsangiz, chiqmaydi.</p>
+      <p class="hint">Har bir rasm ostidagi katakka o'z yozuvini yozing. Bo'sh qolsa, yozuv chiqmaydi.</p>
+      <input class="txt" id="polTxt" placeholder="Hammasiga bir xil yozuv" autocomplete="off" maxlength="40">
+      <div class="row" style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><button class="btn" id="capAll" type="button">Hammasiga qo'yish</button><button class="btn" id="capClear" type="button">Hammasidan o'chirish</button></div>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px">Yozuv rangi <input type="color" id="capColor" value="#3b3a3c" aria-label="Yozuv rangi"></label>
     </div>
     <div class="field" id="polBgField">
       <span class="lbl">Fon</span>
       <div class="bgs" id="bgs"></div>
       <input type="file" id="bgfile" accept="image/*" hidden>
-      <p class="hint">Figma'dan fonni 3000×2000 PNG yoki JPG qilib eksport qilib yuklang. Yuklangan fonlar shu brauzerda saqlanadi.</p>
+      <p class="hint" id="bgHint">Figma'dan fonni 3000×2000 PNG yoki JPG qilib eksport qilib yuklang. Yuklangan fonlar shu brauzerda saqlanadi.</p>
     </div>
     <label class="switch"><input type="checkbox" id="cutline" checked> <span id="cutTxt">O'rtada kesish chizig'i</span></label>
     <details class="adj"><summary>Rang va yorug'lik — hamma rasmlar</summary><div id="adjPol" class="fields"></div></details>
@@ -936,7 +940,7 @@ const HEARTS = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQDAwQDA
 const $ = id => document.getElementById(id);
 const S = {
   mode: "polaroid",
-  pol: { fmt: "p10", text: "", photos: [], view: "photos", flagOnly: false, bg: { kind: "img", id: "hearts", src: HEARTS }, customBgs: [], cutline: true, adj: {} },
+  pol: { fmt: "p10", text: "", capColor: "#3b3a3c", photos: [], view: "photos", flagOnly: false, bg: { kind: "img", id: "hearts", src: HEARTS }, customBgs: [], cutline: true, adj: {} },
   alb: { photos: [], layout: "6", over: {}, seed: {}, cover: true, orient: "p", size: "a4", gap: { a4: 2, p10: 0 }, adj: {} },
   cov: { tpl: "metrika", themeF: "all", f: { ism: "", fam: "", ismlar: "", sarlavha: "", soz: "", sana: "", soat: "", vazn: "", boy: "", joy: "", matn: "", oyat: "" }, st: {}, color: "#c46a8c", tint: false, slots: [], decor: null },
   scale: 1, cancel: false
@@ -1112,19 +1116,22 @@ function cardHTML(p) {
   const badge = flag ? (p.mode === "fit" ? `<span class="badge w">Sig'dirildi</span>` : `<span class="badge w">Kesiladi ${Math.round(p.loss * 100)}%</span>`)
     : p.edited ? `<span class="badge e">Tahrirlangan</span>` : p.reviewed ? `<span class="badge ok">Ko'rildi</span>` : "";
   return `<div class="card${flag ? " flag" : ""}" data-id="${p.id}">
-    ${pa4() ? `<div class="half pa" data-open="pol:${p.id}"><div class="frame">${frameHTML(p)}</div>${capHTML()}</div>` : `<div class="half" data-open="pol:${p.id}" style="${bgCss("l")}"><div class="frame">${frameHTML(p)}</div></div>`}
+    ${pa4() ? `<div class="half pa" data-open="pol:${p.id}" style="${cellBgCss()}"><div class="frame">${frameHTML(p)}</div>${capHTML(p)}</div><input class="txt capin" data-cap="${p.id}" value="${esc(p.cap || "")}" placeholder="Yozuv (ixtiyoriy)" maxlength="40" autocomplete="off">` : `<div class="half" data-open="pol:${p.id}" style="${bgCss("l")}"><div class="frame">${frameHTML(p)}</div></div>`}
     <div class="meta"><span class="name" title="${esc(p.name)}">${esc(p.name)}</span>${badge}</div>
     <div class="row"><div class="step" aria-label="Nusxa soni"><button data-dec="${p.id}" aria-label="Kamaytirish">−</button><span>${p.copies}</span><button data-inc="${p.id}" aria-label="Ko'paytirish">+</button></div>
     <button class="icon" data-del="pol:${p.id}" title="O'chirish" aria-label="O'chirish">✕</button></div></div>`;
 }
-const capHTML = (st = "") => S.pol.text.trim() ? `<div class="pcap"${st ? ` style="${st}"` : ""}>${esc(S.pol.text.trim())}</div>` : "";
+const capOf = p => String(p.cap || "").trim();
+const capHTML = (p, st = "") => capOf(p) ? `<div class="pcap" style="color:${S.pol.capColor};${st}">${esc(capOf(p))}</div>` : "";
+function cellBgCss() { const b = S.pol.bg; return b.kind === "color" ? `background-color:${b.value}` : `background-color:#fff;background-image:url(${b.src});background-size:cover;background-position:center`; }
 const pc = (v, t) => (v / t * 100).toFixed(3) + "%";
 function polA4Sheet(items) {
   const P = S.pol, out = [];
   items.forEach((p, i) => {
     const c = i % 3, r = Math.floor(i / 3), x = 15 + c * 60, y = 8.5 + r * 70;
+    out.push(`<div class="pbg" style="left:${pc(x, 210)};top:${pc(y, 297)};width:${pc(60, 210)};height:${pc(70, 297)};${cellBgCss()}"></div>`);
     out.push(`<div class="frame" data-open="pol:${p.id}" style="left:${pc(x + 3, 210)};top:${pc(y + 3, 297)};width:${pc(54, 210)};height:${pc(56, 297)}">${frameHTML(p)}</div>`);
-    out.push(capHTML(`left:${pc(x + 2, 210)};width:${pc(56, 210)};right:auto;top:${pc(y + 59, 297)};height:${pc(11, 297)}`));
+    out.push(capHTML(p, `left:${pc(x + 2, 210)};width:${pc(56, 210)};right:auto;top:${pc(y + 59, 297)};height:${pc(11, 297)}`));
   });
   if (P.cutline) {
     for (let c = 0; c <= 3; c++) out.push(`<div class="cl" style="left:${pc(15 + c * 60, 210)};top:${pc(8.5, 297)};width:1px;height:${pc(280, 297)}"></div>`);
@@ -1147,7 +1154,8 @@ function renderPol() {
   const a4 = pa4();
   document.querySelectorAll("[data-pfmt]").forEach(b => b.setAttribute("aria-pressed", b.dataset.pfmt === P.fmt));
   $("polFmtHint").textContent = a4 ? "A4 ga 3×4 = 12 ta polaroid, har biri 6×7 sm (rasm joyi 5.4×5.6 sm)." : "10×15 varaqqa 2 ta polaroid.";
-  $("polBgField").hidden = a4; $("polTxtField").hidden = !a4;
+  $("polTxtField").hidden = !a4;
+  $("bgHint").textContent = a4 ? "Fon har bir polaroid ichiga (6×7 sm) joylanadi: yurakchalar, rang yoki o'zingiz yuklagan rasm/tekstura. Yuklangan fonlar shu brauzerda saqlanadi." : "Figma'dan fonni 3000×2000 PNG yoki JPG qilib eksport qilib yuklang. Yuklangan fonlar shu brauzerda saqlanadi.";
   $("cutTxt").textContent = a4 ? "Kesish chiziqlari" : "O'rtada kesish chizig'i";
   $("sheets").classList.toggle("pa4", a4);
   if (has && P.view === "sheets" && a4) {
@@ -1900,7 +1908,7 @@ function stepEditor(d) {
 }
 function drawEditor() {
   const p = ED.p, list = ED.list(), i = list.indexOf(p), half = $("edHalf"), fr = $("edFrame");
-  if (ED.kind === "polaroid" && pa4()) { half.className = "half pa"; half.setAttribute("style", "--ar:" + (60 / 70)); fr.className = "frame"; }
+  if (ED.kind === "polaroid" && pa4()) { half.className = "half pa"; half.setAttribute("style", cellBgCss() + ";--ar:" + (60 / 70)); fr.className = "frame"; }
   else if (ED.kind === "polaroid") { half.className = "half"; half.setAttribute("style", bgCss("l") + ";--ar:.75"); fr.className = "frame"; }
   else { half.className = "half solo"; half.setAttribute("style", `aspect-ratio:${p.fw}/${p.fh};--ar:${p.fw / p.fh}`); fr.className = "frame" + (ED.circle ? " circle" : ""); }
   fr.innerHTML = frameHTML(p, false);
@@ -1997,18 +2005,22 @@ async function renderPolSheet(cv, ctx, pair, bgImg, k) {
   return toJpeg(cv, 508 * k);
 }
 // Polaroid A4 varaq (12 ta)
-async function renderPolA4(cv, ctx, items, k) {
+async function renderPolA4(cv, ctx, items, k, bgImg) {
   sizeCanvas(cv, A4W * k, A4H * k);
   ctx.setTransform(k, 0, 0, k, 0, 0); ctx.filter = "none";
   ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, A4W, A4H);
-  const txt = S.pol.text.trim();
+  const cw = 60 * PMM, ch = 70 * PMM;
   for (let i = 0; i < items.length; i++) {
-    const p = items[i], c = polCell(i);
+    const p = items[i], c = polCell(i), txt = capOf(p);
+    ctx.save(); ctx.beginPath(); ctx.rect(c.x, c.y, cw, ch); ctx.clip();
+    if (S.pol.bg.kind === "color") { ctx.fillStyle = S.pol.bg.value; ctx.fillRect(c.x, c.y, cw, ch); }
+    else if (bgImg) { const sc = Math.max(cw / bgImg.width, ch / bgImg.height), dw = bgImg.width * sc, dh = bgImg.height * sc; ctx.drawImage(bgImg, c.x + (cw - dw) / 2, c.y + (ch - dh) / 2, dw, dh); }
+    ctx.restore();
     await withFull(p, bmp => drawPhoto(ctx, p, bmp, c.fx, c.fy));
     if (txt) {
       let sz = 5.2 * PMM; setFont(ctx, sz, "Caveat", 500);
       const mw = ctx.measureText(txt).width, max = 54 * PMM; if (mw > max) { sz *= max / mw; setFont(ctx, sz, "Caveat", 500); }
-      ctx.fillStyle = DARK; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillStyle = S.pol.capColor; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(txt, c.x + 30 * PMM, c.y + 64.5 * PMM);
     }
   }
@@ -2064,8 +2076,8 @@ function jobsFor(mode) {
   const name = orderName(), K = curScale(), sfx = K > 1 ? `@${K}x` : "";
   if (mode === "polaroid" && pa4()) {
     const s = polSlots(), jobs = [];
-    for (let k = 0; k < s.length; k += 12) { const it = s.slice(k, k + 12), n = k / 12 + 1; jobs.push({ name: `${name}_polaroid_A4_${pad(n)}${sfx}.jpg`, render: (cv, ctx) => renderPolA4(cv, ctx, it, K) }); }
-    return { w: A4W * K, h: A4H * K, jobs, zip: `${name}_polaroid_A4${sfx}`, fmt: "a4", prep: async () => { await fontsReady(); return {}; } };
+    for (let k = 0; k < s.length; k += 12) { const it = s.slice(k, k + 12), n = k / 12 + 1; jobs.push({ name: `${name}_polaroid_A4_${pad(n)}${sfx}.jpg`, render: (cv, ctx, ex) => renderPolA4(cv, ctx, it, K, ex.bg) }); }
+    return { w: A4W * K, h: A4H * K, jobs, zip: `${name}_polaroid_A4${sfx}`, fmt: "a4", prep: async () => { await fontsReady(); return { bg: await polBgDrawable() }; } };
   }
   if (mode === "polaroid") {
     const s = polSlots(), jobs = [];
@@ -2286,7 +2298,18 @@ document.querySelectorAll("[data-pfmt]").forEach(b => b.onclick = () => {
   renderAll();
 });
 let polTxtT = 0;
-$("polTxt").oninput = e => { S.pol.text = e.target.value; ls.set("ptxt", S.pol.text); clearTimeout(polTxtT); polTxtT = setTimeout(renderPol, 250); };
+$("polTxt").oninput = e => { S.pol.text = e.target.value; ls.set("ptxt", S.pol.text); };
+$("capAll").onclick = () => { const v = $("polTxt").value.trim(); if (!v) { toast("Avval yozuvni yozing"); return; } S.pol.photos.forEach(p => p.cap = v); renderPol(); toast(`Yozuv ${S.pol.photos.length} ta rasmga qo'yildi`); };
+$("capClear").onclick = () => { S.pol.photos.forEach(p => p.cap = ""); renderPol(); };
+$("capColor").oninput = e => { S.pol.capColor = e.target.value; ls.set("pcapc", S.pol.capColor); clearTimeout(polTxtT); polTxtT = setTimeout(renderPol, 200); };
+$("grid").addEventListener("input", e => {
+  const t = e.target; if (!t.dataset || !t.dataset.cap) return;
+  const p = S.pol.photos.find(x => x.id === +t.dataset.cap); if (!p) return;
+  p.cap = t.value;
+  const h = t.parentElement.querySelector(".half.pa"); if (!h) return;
+  const old = h.querySelector(".pcap"); if (old) old.remove();
+  h.insertAdjacentHTML("beforeend", capHTML(p));
+});
 $("cutline").onchange = e => { S.pol.cutline = e.target.checked; ls.set("cut", S.pol.cutline); renderPol(); };
 $("order").oninput = e => ls.set("order", e.target.value);
 $("saveMain").onclick = () => S.mode === "muqova" ? exportSingleJpeg() : exportZip(S.mode);
@@ -2299,7 +2322,7 @@ window.addEventListener("hashchange", () => { const m = location.hash.slice(1); 
 // ================= Boshlash =================
 $("order").value = ls.get("order", "");
 const cw = ls.get("card", null); if (cw) { document.querySelectorAll(".cardSize").forEach(x => x.value = cw); document.documentElement.style.setProperty("--card-w", cw + "px"); }
-S.pol.fmt = ls.get("pfmt", "p10") === "a4" ? "a4" : "p10"; S.pol.text = ls.get("ptxt", ""); $("polTxt").value = S.pol.text;
+S.pol.fmt = ls.get("pfmt", "p10") === "a4" ? "a4" : "p10"; S.pol.text = ls.get("ptxt", ""); $("polTxt").value = S.pol.text; S.pol.capColor = ls.get("pcapc", "#3b3a3c"); $("capColor").value = S.pol.capColor;
 S.pol.cutline = ls.get("cut", true); $("cutline").checked = S.pol.cutline;
 S.alb.layout = String(ls.get("lay", "6")); { const L0 = parseLay(S.alb.layout); if (L0.t === "g" ? !LAYOUTS[L0.n] : !MOS_N.includes(L0.n)) S.alb.layout = "6"; }
 S.alb.cover = ls.get("albCover", true);
